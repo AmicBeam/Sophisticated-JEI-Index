@@ -10,9 +10,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
@@ -30,7 +28,9 @@ public final class LinkedBackpackClientCompat {
 
     private LinkedBackpackClientCompat() {}
 
-    public static Resolution resolveOrRequest(Level level, ItemStack stack) {
+    public static Resolution resolveOrRequest(
+        Level level, ItemStack stack, String handlerName, String identifier, int slot
+    ) {
         if (SUPPORT == null) {
             return Resolution.NOT_LINKED;
         }
@@ -43,13 +43,13 @@ public final class LinkedBackpackClientCompat {
 
             UUID groupId = (UUID) SUPPORT.groupId().invoke(endpointData);
             Optional<?> resolved = (Optional<?>) SUPPORT.resolve().invoke(null, level, stack);
-            requestSnapshot(groupId);
+            requestSnapshot(groupId, handlerName, identifier, slot);
             if (resolved.isPresent()) {
                 return new Resolution(true, (IBackpackWrapper) resolved.get());
             }
 
             return Resolution.LINKED_PENDING;
-        } catch (IllegalAccessException | InvocationTargetException | ClassCastException e) {
+        } catch (ReflectiveOperationException | ClassCastException e) {
             LOGGER.error("Unable to resolve linked Sophisticated Backpack contents", e);
             return Resolution.LINKED_PENDING;
         }
@@ -61,7 +61,8 @@ public final class LinkedBackpackClientCompat {
         return stack.get((Supplier<? extends DataComponentType<?>>) (Supplier) componentSupplier);
     }
 
-    private static void requestSnapshot(UUID groupId) throws InvocationTargetException, IllegalAccessException {
+    private static void requestSnapshot(UUID groupId, String handlerName, String identifier, int slot)
+        throws ReflectiveOperationException {
         long now = System.nanoTime();
         Long lastRequest = LAST_REQUESTS.get(groupId);
         if (lastRequest != null && now - lastRequest < REQUEST_INTERVAL_NANOS) {
@@ -74,13 +75,9 @@ public final class LinkedBackpackClientCompat {
             knownRevision = ((Number) revision.get()).longValue();
         }
 
-        try {
-            CustomPacketPayload payload = (CustomPacketPayload) SUPPORT.requestConstructor().newInstance(groupId, knownRevision);
-            PacketDistributor.sendToServer(payload);
-            LAST_REQUESTS.put(groupId, now);
-        } catch (InstantiationException e) {
-            throw new IllegalStateException("Unable to construct linked backpack contents request", e);
-        }
+        CustomPacketPayload payload = SUPPORT.request().create(handlerName, identifier, slot, groupId, knownRevision);
+        PacketDistributor.sendToServer(payload);
+        LAST_REQUESTS.put(groupId, now);
     }
 
     public record Resolution(boolean linked, @Nullable IBackpackWrapper wrapper) {
@@ -93,7 +90,7 @@ public final class LinkedBackpackClientCompat {
         Method groupId,
         Method resolve,
         Method getRevision,
-        Constructor<?> requestConstructor
+        BackpackContentsRequest request
     ) {
         @Nullable
         private static Support find() {
@@ -121,8 +118,12 @@ public final class LinkedBackpackClientCompat {
                     requestClass = Class.forName("net.p3pp3rf1y.sophisticatedcore.linkedstorage.RequestLinkedStorageContentsPayload");
                 }
                 Method getRevision = clientContentsClass.getMethod("getRevision", UUID.class);
-                Constructor<?> requestConstructor = requestClass.getConstructor(UUID.class, long.class);
-                return new Support(endpointComponent, groupId, resolve, getRevision, requestConstructor);
+                try {
+                    BackpackContentsRequest request = BackpackContentsRequest.find(requestClass, UUID.class, long.class);
+                    return new Support(endpointComponent, groupId, resolve, getRevision, request);
+                } catch (ClassNotFoundException | NoSuchFieldException e) {
+                    throw new ReflectiveOperationException("Missing linked backpack request dependency", e);
+                }
             } catch (ClassNotFoundException | NoSuchFieldException e) {
                 return null;
             } catch (ReflectiveOperationException | ClassCastException e) {

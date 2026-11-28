@@ -79,6 +79,21 @@ def main():
         if owner in dependency and not member(owner, signature):
             contracts.add(f'absent reflective/injection method {owner}.{signature}')
 
+    def require_request(owner, parameters):
+        legacy = ('<init>', f'({parameters})V')
+        if not uses_item_reference or member(owner, legacy):
+            require_method(owner, legacy)
+            return
+        require_method(owner, ('<init>', f'({parameters}L{item_reference};)V'))
+        require_method(item_reference, ('<init>', '(IILjava/lang/String;Ljava/lang/String;)V'))
+        if not member(item_reference, ('EQUIPMENT_HANDLER', 'I'), field=True):
+            contracts.add('absent reflective field ItemStackReference.EQUIPMENT_HANDLER')
+
+    item_reference = CORE + 'network/ItemStackReference'
+    adapter = compiled.get('com/sbjeiindex/util/BackpackContentsRequest')
+    adapter_strings = {entry[1] for entry in adapter.cp[1:] if entry is not None and entry[0] == 1} if adapter else set()
+    uses_item_reference = {item_reference.replace('/', '.'), 'EQUIPMENT_HANDLER'} <= adapter_strings
+
     require_class(CORE + 'common/gui/StorageContainerMenuBase')
     provider = SB + 'util/PlayerInventoryProvider'
     params = '(Lnet/minecraft/world/entity/player/Player;L' + provider + '$BackpackInventorySlotConsumer;)'
@@ -89,6 +104,8 @@ def main():
     if args.minecraft != '1.20.1':
         payload = SB + 'network/BackpackContentsPayload'
         require_method(payload, ('handlePayload', '(L' + payload + ';Lnet/neoforged/neoforge/network/handling/IPayloadContext;)V'))
+        if adapter:
+            require_request(SB + 'network/RequestBackpackInventoryContentsPayload', 'Ljava/util/UUID;')
 
     # Check only the bridge actually present in the artifact. It is optional on
     # older SB releases, but disappearing on a newer SB breaks linked support.
@@ -112,7 +129,7 @@ def main():
         legacy_present = all(name in dependency for name in legacy_pair)
         contents, request = core_pair if core_supported and not legacy_present else legacy_pair
         require_method(contents, ('getRevision', '(Ljava/util/UUID;)Ljava/util/Optional;'))
-        require_method(request, ('<init>', '(Ljava/util/UUID;J)V'))
+        require_request(request, 'Ljava/util/UUID;J')
 
     for failure in sorted(missing):
         print('LINKAGE:', failure)

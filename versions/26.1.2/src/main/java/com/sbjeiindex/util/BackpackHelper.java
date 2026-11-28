@@ -46,7 +46,7 @@ public class BackpackHelper {
                 return false;
             }
             if (player.level().isClientSide()) {
-                BackpackClientContentsSync.registerAndRequest(wrapper);
+                BackpackClientContentsSync.registerAndRequest(wrapper, inventoryHandlerName, identifier, slot);
             }
             if (isEligibleBackpack(wrapper)) {
                 if (seen.add(wrapper)) {

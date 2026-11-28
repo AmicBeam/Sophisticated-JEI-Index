@@ -42,6 +42,13 @@ when selecting applicable contracts, so an original 1.2.4 jar still fails with
 the latest SB. See [the rebuilt 1.2.4 checks](../docs/linked-backpack-compat-1.2.4.md) and
 the development-only [linked snapshot probe](probes/LinkedBackpackCompatProbe.java).
 
+The 1.2.5 NeoForge builds also support contents requests that carry an
+`ItemStackReference`. The checker verifies the constructor for each dependency
+pair and accepts the slot-reference contract only for jars that look it up at
+runtime. The linked snapshot probe checks both ordinary and linked payloads on
+1.21.1. Pass `sji.test.expectItemReference=true` together with
+`sji.test.expectedLinkedApi=sophisticatedcore` to check the new format.
+
 This does **not** exercise Mixin transformation, networking, inventory mutation,
 or gameplay. Before publishing compatibility claims, test client and dedicated
 server with the same JEI version: ordinary and Shift recipe fill, missing items,

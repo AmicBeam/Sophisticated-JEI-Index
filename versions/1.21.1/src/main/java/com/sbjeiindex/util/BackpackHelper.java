@@ -41,7 +41,7 @@ public class BackpackHelper {
         int[] backpackIndex = {0};
         runOnBackpacks(player, (backpack, inventoryHandlerName, identifier, slot) -> {
             int index = backpackIndex[0]++;
-            BackpackLookup lookup = getBackpackWrapper(player, backpack);
+            BackpackLookup lookup = getBackpackWrapper(player, backpack, inventoryHandlerName, identifier, slot);
             IBackpackWrapper wrapper = lookup.wrapper();
             if (wrapper == null) {
                 return false;
@@ -64,7 +64,7 @@ public class BackpackHelper {
             return;
         }
         runOnBackpacks(player, (backpack, inventoryHandlerName, identifier, slot) -> {
-            LinkedBackpackClientCompat.resolveOrRequest(player.level(), backpack);
+            LinkedBackpackClientCompat.resolveOrRequest(player.level(), backpack, inventoryHandlerName, identifier, slot);
             return false;
         });
     }
@@ -124,9 +124,11 @@ public class BackpackHelper {
 
     public record IndexedBackpackHandler(int index, IItemHandlerModifiable handler) {}
 
-    private static BackpackLookup getBackpackWrapper(Player player, ItemStack stack) {
+    private static BackpackLookup getBackpackWrapper(
+        Player player, ItemStack stack, String inventoryHandlerName, String identifier, int slot
+    ) {
         if (player.level().isClientSide()) {
-            LinkedBackpackClientCompat.Resolution linked = LinkedBackpackClientCompat.resolveOrRequest(player.level(), stack);
+            LinkedBackpackClientCompat.Resolution linked = LinkedBackpackClientCompat.resolveOrRequest(player.level(), stack, inventoryHandlerName, identifier, slot);
             if (linked.linked()) {
                 return new BackpackLookup(linked.wrapper(), true);
             }
@@ -135,7 +137,7 @@ public class BackpackHelper {
         try {
             IBackpackWrapper wrapper = BackpackWrapper.fromStack(stack);
             if (player.level().isClientSide()) {
-                BackpackClientContentsSync.registerAndRequest(wrapper);
+                BackpackClientContentsSync.registerAndRequest(wrapper, inventoryHandlerName, identifier, slot);
             }
             return new BackpackLookup(wrapper, false);
         } catch (Exception e) {
